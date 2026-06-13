@@ -1,0 +1,537 @@
+{
+  "name": "Maps Leadgen — Core",
+  "description": "Сбор компаний по нише+локации из Apify (Y.Maps + 2GIS), дедуп по телефону/координатам, выход — XLSX с 3 листами (Yandex_Maps / 2GIS / Companies_Merged). Триггеры: Webhook (POST /leadgen-maps) и Execute (вызов из TG-бота).",
+  "active": false,
+  "nodes": [
+    {
+      "id": "b9720d71-3018-4428-84a2-21b7d713aae8",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "leadgen-maps",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "cdf6ee03-692c-4afc-8c04-eeff66eff0a1",
+      "name": "Normalize: Webhook",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "q",
+              "name": "query",
+              "type": "string",
+              "value": "={{ $json.body.query }}"
+            },
+            {
+              "id": "l",
+              "name": "location",
+              "type": "string",
+              "value": "={{ $json.body.location }}"
+            },
+            {
+              "id": "m",
+              "name": "maxItems",
+              "type": "number",
+              "value": "={{ parseInt($json.body.maxItems) || 30 }}"
+            },
+            {
+              "id": "t",
+              "name": "_trigger",
+              "type": "string",
+              "value": "webhook"
+            }
+          ]
+        },
+        "includeOtherFields": false
+      }
+    },
+    {
+      "id": "b67d3e5b-2f4e-4e13-a844-1e3fdacf406a",
+      "name": "Apify: Yandex Maps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        48
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/zen-studio~yandex-maps-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: [`${$json.query} ${$json.location}`], location: $json.location, maxResults: $json.maxItems, language: \"ru\", enrichBusinessData: false }) }}",
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Bearer"
+        }
+      }
+    },
+    {
+      "id": "9e241157-6b5e-4b99-943f-bb7042b5ceef",
+      "name": "Tag: yandex",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        48
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "_source",
+              "type": "string",
+              "value": "yandex"
+            },
+            {
+              "id": "t",
+              "name": "_trigger",
+              "type": "string",
+              "value": "={{ ((() => { try { return $('Normalize: Webhook').first().json._trigger } catch(e) {} try { return $('Normalize: Sub-workflow').first().json._trigger } catch(e) {} return 'unknown' })()) }}"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "6b448f87-076a-4323-9111-23b444a52c7c",
+      "name": "Merge sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        144
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      }
+    },
+    {
+      "id": "bbcd42c9-ac44-48e1-963f-979d3e512429",
+      "name": "Apify: 2GIS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/zen-studio~2gis-places-scraper-api/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: [`${$json.query} ${$json.location}`], location: $json.location, maxResults: $json.maxItems, maxReviews: 0, country: \"RU\", language: \"ru\" }) }}",
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Bearer"
+        }
+      }
+    },
+    {
+      "id": "50dc88ee-c76a-4dca-be35-f145b008aa84",
+      "name": "Tag: 2gis",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        240
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s",
+              "name": "_source",
+              "type": "string",
+              "value": "2gis"
+            },
+            {
+              "id": "t",
+              "name": "_trigger",
+              "type": "string",
+              "value": "={{ ((() => { try { return $('Normalize: Webhook').first().json._trigger } catch(e) {} try { return $('Normalize: Sub-workflow').first().json._trigger } catch(e) {} return 'unknown' })()) }}"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "5942bbdc-73d3-49d4-9568-45bba4ea301f",
+      "name": "When Called by Bot",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        288
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "query",
+              "type": "string"
+            },
+            {
+              "name": "location",
+              "type": "string"
+            },
+            {
+              "name": "maxItems",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fa485706-e25e-43ab-b6cd-00cc202c5bd6",
+      "name": "Normalize: Sub-workflow",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        288
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "q",
+              "name": "query",
+              "type": "string",
+              "value": "={{ $json.query }}"
+            },
+            {
+              "id": "l",
+              "name": "location",
+              "type": "string",
+              "value": "={{ $json.location }}"
+            },
+            {
+              "id": "m",
+              "name": "maxItems",
+              "type": "number",
+              "value": "={{ parseInt($json.maxItems) || 30 }}"
+            },
+            {
+              "id": "t",
+              "name": "_trigger",
+              "type": "string",
+              "value": "execute"
+            }
+          ]
+        },
+        "includeOtherFields": false
+      }
+    },
+    {
+      "id": "4b795527-9b69-4ce9-86df-f491cfdab27f",
+      "name": "Dedup + Build XLSX",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        144
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const XLSX = require('xlsx');\nconst all = items.map(i => i.json);\nconst yandex = all.filter(r => r._source === 'yandex');\nconst dgis = all.filter(r => r._source === '2gis');\n\nconst MAX = 32700;\nfunction trunc(v) {\n  if (v == null) return v;\n  if (typeof v === 'string') return v.length > MAX ? v.slice(0, MAX - 1) + '…' : v;\n  return v;\n}\n\nfunction normalizePhone(p) {\n  if (!p) return null;\n  const d = String(p).replace(/\\D/g, '');\n  if (d.length === 11 && d.startsWith('8')) return '+7' + d.slice(1);\n  if (d.length === 11 && d.startsWith('7')) return '+' + d;\n  if (d.length === 10) return '+7' + d;\n  return String(p);\n}\n\nfunction geoKey(lat, lng) {\n  if (lat == null || lng == null) return null;\n  return Number(lat).toFixed(4) + ',' + Number(lng).toFixed(4);\n}\n\nfunction flatten(obj, prefix, out) {\n  out = out || {};\n  prefix = prefix || '';\n  for (const k in obj) {\n    if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;\n    const v = obj[k];\n    const key = prefix ? prefix + '.' + k : k;\n    if (v == null) out[key] = null;\n    else if (Array.isArray(v)) out[key] = trunc(JSON.stringify(v));\n    else if (typeof v === 'object') flatten(v, key, out);\n    else out[key] = trunc(v);\n  }\n  return out;\n}\n\nfunction unify(rec) {\n  const phone = rec._source === 'yandex'\n    ? normalizePhone(rec.phones && rec.phones[0] && (rec.phones[0].number || rec.phones[0]))\n    : normalizePhone(rec.phones && rec.phones[0]);\n  const lat = rec._source === 'yandex'\n    ? ((rec.location && rec.location.lat) || rec.latitude)\n    : rec.latitude;\n  const lng = rec._source === 'yandex'\n    ? ((rec.location && rec.location.lng) || rec.longitude)\n    : rec.longitude;\n  return {\n    name: trunc(rec.title || rec.shortTitle || rec.name || rec.fullName || null),\n    phone,\n    website: rec.website || null,\n    email: rec.email || (rec.emails && rec.emails[0]) || null,\n    address: trunc(rec.address || rec.fullAddress || null),\n    district: rec.region || rec.district || null,\n    rating: rec.rating || rec.totalScore || rec.orgRating || null,\n    reviews_count: rec.reviewCount || rec.ratingsCount || rec.reviewsCount || rec.orgReviewCount || null,\n    branch_count: rec.orgBranchCount || null,\n    is_promoted: rec.isVerifiedOwner || rec.isPromoted || null,\n    inn: (rec.legalInfo && rec.legalInfo.taxId) || null,\n    legal_name: trunc((rec.legalInfo && rec.legalInfo.name) || null),\n    url_card: rec.url || null,\n    lat,\n    lng,\n    source: rec._source,\n    _kp: phone,\n    _kg: geoKey(lat, lng)\n  };\n}\n\nconst unified = all.map(unify);\nconst used = new Set();\nconst mergedList = [];\nfor (let i = 0; i < unified.length; i++) {\n  if (used.has(i)) continue;\n  let acc = unified[i];\n  for (let j = i + 1; j < unified.length; j++) {\n    if (used.has(j)) continue;\n    const b = unified[j];\n    const sameP = acc._kp && b._kp && acc._kp === b._kp;\n    const sameG = acc._kg && b._kg && acc._kg === b._kg;\n    if (sameP || sameG) {\n      const m = Object.assign({}, acc);\n      for (const k in b) {\n        if (m[k] == null && b[k] != null) m[k] = b[k];\n      }\n      m.source = (acc.source !== b.source) ? 'both' : acc.source;\n      acc = m;\n      used.add(j);\n    }\n  }\n  used.add(i);\n  const { _kp, _kg, ...rest } = acc;\n  mergedList.push(rest);\n}\n\nconst wb = XLSX.utils.book_new();\nXLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(yandex.map(r => flatten(r))), 'Yandex_Maps');\nXLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dgis.map(r => flatten(r))), '2GIS');\nXLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mergedList), 'Companies_Merged');\n\nconst buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });\nconst ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);\nconst fileName = 'leads_' + ts + '.xlsx';\nconst trig = (all[0] && all[0]._trigger) || 'unknown';\n\nreturn [{\n  json: {\n    counts: { yandex: yandex.length, dgis: dgis.length, merged: mergedList.length },\n    fileName,\n    _trigger: trig\n  },\n  binary: {\n    data: {\n      data: buf.toString('base64'),\n      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',\n      fileName\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "271d130f-637f-4e30-95d1-c712b363a13f",
+      "name": "Route by trigger",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1344,
+        144
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._trigger }}",
+                    "rightValue": "webhook",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "webhook"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._trigger }}",
+                    "rightValue": "execute",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "execute"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2c940571-fb1b-4ff1-9fb2-6fd10ef92699",
+      "name": "Respond Webhook (binary)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1568,
+        48
+      ],
+      "parameters": {
+        "respondWith": "binary",
+        "responseDataSource": "automatically"
+      }
+    },
+    {
+      "id": "a1a73ce4-58ba-4efb-8786-437c41d399bf",
+      "name": "Return to Caller",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1568,
+        240
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": []
+        },
+        "includeOtherFields": true
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize: Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Normalize: Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize: Webhook": {
+      "main": [
+        [
+          {
+            "node": "Apify: Yandex Maps",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Apify: 2GIS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: Yandex Maps": {
+      "main": [
+        [
+          {
+            "node": "Tag: yandex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag: yandex": {
+      "main": [
+        [
+          {
+            "node": "Merge sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge sources": {
+      "main": [
+        [
+          {
+            "node": "Dedup + Build XLSX",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: 2GIS": {
+      "main": [
+        [
+          {
+            "node": "Tag: 2gis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag: 2gis": {
+      "main": [
+        [
+          {
+            "node": "Merge sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "When Called by Bot": {
+      "main": [
+        [
+          {
+            "node": "Normalize: Sub-workflow",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Normalize: Sub-workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize: Sub-workflow": {
+      "main": [
+        [
+          {
+            "node": "Apify: Yandex Maps",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Apify: 2GIS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedup + Build XLSX": {
+      "main": [
+        [
+          {
+            "node": "Route by trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by trigger": {
+      "main": [
+        [
+          {
+            "node": "Respond Webhook (binary)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
